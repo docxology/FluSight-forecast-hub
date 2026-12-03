@@ -10,3 +10,9 @@
   forecast contributor attribution. The DOI in the
   [repository overview](../README.md) identifies the
   [2025–2026 upstream archive](https://doi.org/10.5281/zenodo.22101289).
+
+## Fork documentation changes
+
+Use a topic branch and open a pull request to `main` for corrections to
+the fork's documentation. Use signed commits, check the links you
+changed, and preserve the published archive files and attribution.
