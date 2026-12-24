@@ -41,6 +41,7 @@ jobs:
       - name: Pull baseline csv files
         run:  Rscript auxiliary-data/pull-flusight-baselines.R
       - name: Show validation output in logs (for debugging)
+        if: always()
         run: cat validation_result.md || echo "No validation_result.md found"
       - name: Read validation result
         id: validation

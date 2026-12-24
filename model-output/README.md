@@ -273,7 +273,7 @@ what could plausibly be observed. A submission file will produce a vaidation err
     predicted to be attributable to influenza. For reference, the highest
     proportion observed in the target data through the 2025-2026 season is 0.175;
     or
--   any `wk inc flu hosp` quantile value is greater than **30% of the population
+-   any `wk inc flu hosp` quantile value is greater than **0.5% of the population
     of the location being predicted**. Population sizes are those in
     [auxiliary-data/locations.csv](../auxiliary-data/locations.csv). For
     reference, the highest weekly admission count observed in the target data
@@ -297,7 +297,7 @@ package](https://github.com/Infectious-Disease-Modeling-Hubs/hubValidations). Th
 intent for these tests are to validate the requirements above. Please
 [let us know](https://github.com/cdcepi/FluSight-forecast-hub/issues) if you are facing issues while running the tests.
 
-New forecast plausibility checks have been included in pull request validations. The quantile forecasts will now be checked against target-specific upper bounds of 30% of the jurisdiction population for hospital admissions and 25% for ED visit percentages. Validation errors will be displayed as a comment on the PR, and additional plausibility checks may be added throughout the season. These are meant to check for unreasonable forecasts, but can be overridden at the discretion of the FluSight team.
+New forecast plausibility checks have been included in pull request validations. The quantile forecasts will now be checked against target-specific upper bounds of 0.5% of the jurisdiction population for hospital admissions and 25% for ED visit percentages. Validation errors will be displayed as a comment on the PR, and additional plausibility checks may be added throughout the season. These are meant to check for unreasonable forecasts, but can be overridden at the discretion of the FluSight team.
 
 ### Local forecast validation
 
