@@ -16,13 +16,20 @@
 #' - `forecast_fullnames`: full model name
 #' 
 #' To run:
-#' Rscript weekly-summaries/get_weekly_summary_ed.R --reference_date 2024-11-23 --base_hub_path . --eligible_models_path path/to/models.csv
+#' Rscript weekly-summaries/get_weekly_summary_ed.R --reference_date 2024-11-23 --base_hub_path . --eligible_models_path path/to/models.csv [--truth_data_path path/to/target-ed-visits-prop.csv]
+#'
+#' When `--truth_data_path` is omitted, truth rows are read from the target
+#' vintage observable on `--reference_date` (from
+#' `target-data/time-series.csv`, or the matching archived snapshot under
+#' `auxiliary-data/target-data-archive/`). Rows dated after the reference date
+#' are always excluded, so a historical summary can be regenerated as-of that
+#' date instead of reading the latest target file.
 
 weekly_summary_usage <- function() {
   cat(
     "Usage: Rscript weekly-summaries/get_weekly_summary_ed.R",
     "--reference_date YYYY-MM-DD --base_hub_path PATH",
-    "--eligible_models_path PATH\n"
+    "--eligible_models_path PATH [--truth_data_path PATH]\n"
   )
 }
 
@@ -94,6 +101,16 @@ library(fs)
 library(readr)
 library(hubData)
 
+script_dir <- local({
+  file_arg <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+  if (length(file_arg) > 0L) {
+    dirname(normalizePath(sub("^--file=", "", file_arg[1])))
+  } else {
+    getwd()
+  }
+})
+source(file.path(script_dir, "weekly_summary_truth.R"))
+
 ref_date <- as.Date(cli_args$reference_date)
 reference_date <- ref_date
 current_ref_date <- ref_date
@@ -101,6 +118,7 @@ base_hub_path <- normalizePath(cli_args$base_hub_path, mustWork = TRUE)
 eligible_models <- read.csv(cli_args$eligible_models_path, header = TRUE)
 eligible_models <- c(as.character(eligible_models$Model), "CFA_Pyrenew-Pyrenew_E_Flu")
 eligible_models <- eligible_models[eligible_models != "CFA_Pyrenew-Pyrenew_HE_Flu"]
+truth_data_path <- cli_args$truth_data_path
 
 # create model metadata path
 model_metadata <- hubData::load_model_metadata(
@@ -396,7 +414,14 @@ if (!fs::file_exists(output_filepath)) {
 #' Rscript weekly-summaries/get_weekly_summary_ed.R --reference_date 2024-11-23 --base_hub_path . --eligible_models_path path/to/models.csv
 
 
-flu_data <- read.csv(file.path(base_hub_path, "target-data", "target-ed-visits-prop.csv"))
+# Read the truth snapshot for this reference date (or an explicit snapshot)
+flu_data <- resolve_truth_snapshot(
+  base_hub_path = base_hub_path,
+  reference_date = reference_date,
+  target = "wk inc flu prop ed visits",
+  archive_prefix = "target-ed-visits-prop",
+  explicit_path = truth_data_path
+)
 
 # filter and format the data
 truth_data <- flu_data |>
@@ -407,7 +432,8 @@ truth_data <- flu_data |>
     value
   ) |>
   dplyr::filter(!(week_ending_date >= as.Date("2024-04-27") & week_ending_date <= as.Date("2024-10-31"))
-  )
+  ) |>
+  dplyr::filter(week_ending_date <= reference_date)
 # output folder and file paths for Truth Data
 output_folder_path <- fs::path(base_hub_path, "weekly-summaries/ED", reference_date)
 output_filename <- paste0(reference_date, "_flu_target_ed_visit_data.csv")

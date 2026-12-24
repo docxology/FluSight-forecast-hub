@@ -7,7 +7,8 @@
 fetch_flu <- function(locations,
                       hospital_url = "https://data.cdc.gov/resource/mpgq-jmmr.json",
                       ed_url = "https://data.cdc.gov/resource/rdmq-nq56.json",
-                      fetch_page = jsonlite::fromJSON) {
+                      fetch_page = jsonlite::fromJSON,
+                      max_pages = 1000L) {
   require(dplyr)
   require(lubridate)
   require(jsonlite)
@@ -38,13 +39,33 @@ fetch_flu <- function(locations,
   #   return(all_data)
   # }
   fetch_socrata_data <- function(base_url, limit = 1000, filter_query = NULL,
-                                 fetch_page = jsonlite::fromJSON) {
+                                 order_clause = NULL, key_cols = NULL,
+                                 fetch_page = jsonlite::fromJSON,
+                                 max_pages = 1000L) {
     pages <- list()
     offset <- 0
+    page_count <- 0L
 
     repeat {
-      # Construct the paged URL with optional filtering
+      page_count <- page_count + 1L
+      if (page_count > max_pages) {
+        stop(
+          "Socrata fetch exceeded maximum page limit (", max_pages,
+          " pages). Refusing to continue; the endpoint may be ignoring $offset."
+        )
+      }
+
+      # Construct the paged URL with an explicit deterministic ordering so
+      # page boundaries are stable across requests.
       paged_url <- paste0(base_url, "?$limit=", limit, "&$offset=", offset)
+
+      if (!is.null(order_clause)) {
+        paged_url <- paste0(
+          paged_url,
+          "&$order=",
+          utils::URLencode(order_clause, reserved = TRUE)
+        )
+      }
 
       # Add filter query if provided
       if (!is.null(filter_query)) {
@@ -76,7 +97,27 @@ fetch_flu <- function(locations,
       offset <- offset + limit
     }
 
-    dplyr::bind_rows(pages)
+    combined <- dplyr::bind_rows(pages)
+
+    if (!is.null(key_cols) && nrow(combined) > 0L) {
+      missing_keys <- setdiff(key_cols, names(combined))
+      if (length(missing_keys) > 0L) {
+        stop(
+          "Socrata response is missing expected key column(s): ",
+          paste(missing_keys, collapse = ", ")
+        )
+      }
+      keys <- do.call(paste, c(combined[key_cols], sep = "|"))
+      if (anyDuplicated(keys) > 0L) {
+        stop(
+          "Socrata fetch returned duplicate key(s) for ",
+          paste(key_cols, collapse = ", "),
+          "; refusing to continue with incomplete or duplicated data."
+        )
+      }
+    }
+
+    combined
   }
   
   # Define the filter query for the ED data
@@ -86,13 +127,19 @@ fetch_flu <- function(locations,
   health_data_raw <- fetch_socrata_data(
     hospital_url,
     limit = 1000,
-    fetch_page = fetch_page
+    order_clause = "weekendingdate,jurisdiction",
+    key_cols = c("weekendingdate", "jurisdiction"),
+    fetch_page = fetch_page,
+    max_pages = max_pages
   )
   ed_data_raw <- fetch_socrata_data(
     ed_url,
     limit = 1000,
     filter_query = filter_query,
-    fetch_page = fetch_page
+    order_clause = "week_end,geography",
+    key_cols = c("week_end", "geography"),
+    fetch_page = fetch_page,
+    max_pages = max_pages
   )
 
   if (nrow(health_data_raw) == 0L || nrow(ed_data_raw) == 0L) {

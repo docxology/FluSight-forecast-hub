@@ -1,7 +1,7 @@
 
 # Script that runs with the Pull ensembles action to download and save the weekly ensembles from the FluSight-ensemble repository.
-# Retrieves specifically FluSight-ensemble, FluSight-lop_norm, FluSight-trained_mean, FluSight-trained_median, FluSight-baseline_cat,
-# FluSight-equal_cat, and FluSight-ens_q_cat.
+# Retrieves specifically FluSight-ensemble, FluSight-lop_norm, FluSight-trained_mean, FluSight-trained_med,
+# FluSight-baseline_cat, FluSight-equal_cat, and FluSight-ens_q_cat.
 # Runs Hub Validations on the files. Exits nonzero if any download or validation fails.
 
 # Prepare output file for PR body
@@ -39,6 +39,7 @@ pull_flusight_ensembles <- function(
     "FluSight-trained_mean",
     "FluSight-trained_med",
     "FluSight-baseline_cat",
+    "FluSight-equal_cat",
     "FluSight-ens_q_cat"
   ),
   ensemble_folders = ensemble_types,

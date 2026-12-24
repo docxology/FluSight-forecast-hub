@@ -40,17 +40,34 @@ make_fixture_hub <- function() {
     file.path(root, "model-metadata", "FluSight-ensemble.yml")
   )
   dir.create(file.path(root, "model-output", "FluSight-ensemble"), recursive = TRUE)
+  ensemble_files <- list.files(
+    file.path(repo_root, "model-output", "FluSight-ensemble"),
+    pattern = "\\.csv$",
+    full.names = TRUE
+  )
   file.copy(
-    file.path(
-      repo_root, "model-output", "FluSight-ensemble",
-      "2026-10-31-FluSight-ensemble.csv"
-    ),
-    file.path(root, "model-output", "FluSight-ensemble", "2026-10-31-FluSight-ensemble.csv")
+    ensemble_files,
+    file.path(root, "model-output", "FluSight-ensemble", basename(ensemble_files))
   )
   dir.create(file.path(root, "target-data"))
-  file.copy(
-    file.path(repo_root, "target-data", "target-ed-visits-prop.csv"),
-    file.path(root, "target-data", "target-ed-visits-prop.csv")
+  time_series <- data.frame(
+    as_of = c("2026-10-21", "2026-10-28", "2026-10-28", "2026-11-04"),
+    target = c(
+      "wk inc flu hosp",
+      "wk inc flu hosp",
+      "wk inc flu prop ed visits",
+      "wk inc flu prop ed visits"
+    ),
+    target_end_date = c("2026-10-17", "2026-10-24", "2026-10-24", "2026-10-31"),
+    location = c("02", "02", "02", "02"),
+    location_name = c("Alaska", "Alaska", "Alaska", "Alaska"),
+    observation = c(9, 10, 0.01, 0.02),
+    weekly_rate = c(1.23, 1.36, 1.36, 2.73),
+    stringsAsFactors = FALSE
+  )
+  readr::write_csv(
+    time_series,
+    file.path(root, "target-data", "time-series.csv")
   )
   file.copy(
     file.path(repo_root, "target-data", "target-hospital-admissions.csv"),
@@ -139,4 +156,59 @@ testthat::test_that("both scripts generate their three CSV outputs from a fixtur
   testthat::expect_true(file.exists(file.path(
     ed_dir, paste0(reference_date, "_flu_target_ed_visit_data.csv")
   )))
+
+  ed_truth <- readr::read_csv(
+    file.path(ed_dir, paste0(reference_date, "_flu_target_ed_visit_data.csv")),
+    show_col_types = FALSE
+  )
+  testthat::expect_equal(
+    max(as.Date(ed_truth$week_ending_date)),
+    as.Date("2026-10-24")
+  )
+  testthat::expect_false(any(ed_truth$value == 0.02))
+})
+
+testthat::test_that("truth rows after the reference date are excluded", {
+  testthat::skip_if_not_installed("hubData")
+  testthat::skip_if_not_installed("forecasttools")
+
+  root <- make_fixture_hub()
+  reference_date <- "2026-10-17"
+  eligible <- file.path(root, "eligible.csv")
+  truth_path <- file.path(root, "ed-truth-later.csv")
+  readr::write_csv(
+    data.frame(
+      date = c("2026-10-10", "2026-10-24"),
+      location = c("02", "02"),
+      location_name = c("Alaska", "Alaska"),
+      value = c(0.005, 0.02),
+      stringsAsFactors = FALSE
+    ),
+    truth_path
+  )
+
+  ed_res <- run_script(
+    ed_script,
+    c(
+      "--reference_date", reference_date,
+      "--base_hub_path", root,
+      "--eligible_models_path", eligible,
+      "--truth_data_path", truth_path
+    ),
+    wd = root
+  )
+  testthat::expect_equal(
+    ed_res$status, 0L,
+    info = paste(ed_res$output, collapse = "\n")
+  )
+
+  ed_truth <- readr::read_csv(
+    file.path(
+      root, "weekly-summaries", "ED", reference_date,
+      paste0(reference_date, "_flu_target_ed_visit_data.csv")
+    ),
+    show_col_types = FALSE
+  )
+  testthat::expect_true(all(as.Date(ed_truth$week_ending_date) <= as.Date(reference_date)))
+  testthat::expect_false(any(ed_truth$value == 0.02))
 })

@@ -21,6 +21,13 @@
 #'   --base_hub_path . \
 #'   --eligible_models_path path/to/models-to-include.csv \
 #'   [--truth_data_path path/to/target-hospital-admissions.csv]
+#'
+#' When `--truth_data_path` is omitted, truth rows are read from the target
+#' vintage observable on `--reference_date` (from
+#' `target-data/time-series.csv`, or the matching archived snapshot under
+#' `auxiliary-data/target-data-archive/`). Rows dated after the reference date
+#' are always excluded, so a historical summary can be regenerated as-of that
+#' date instead of pulling the latest live NHSN data.
 
 weekly_summary_usage <- function() {
   cat(
@@ -97,6 +104,16 @@ library(lubridate)
 library(fs)
 library(readr)
 library(hubData)
+
+script_dir <- local({
+  file_arg <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+  if (length(file_arg) > 0L) {
+    dirname(normalizePath(sub("^--file=", "", file_arg[1])))
+  } else {
+    getwd()
+  }
+})
+source(file.path(script_dir, "weekly_summary_truth.R"))
 
 ref_date <- as.Date(cli_args$reference_date)
 reference_date <- ref_date
@@ -419,22 +436,17 @@ process_raw_hospital_truth <- function(raw_flu_data) {
     dplyr::filter(!stringr::str_detect(state, "Region"))
 }
 
-# fetch all NHSN influenza hospital admissions (or read a local truth snapshot)
-if (!is.null(truth_data_path) && nzchar(truth_data_path)) {
-  if (!file.exists(truth_data_path)) {
-    weekly_summary_fail(paste("--truth_data_path does not exist:", truth_data_path))
-  }
-  flu_data <- read.csv(truth_data_path)
-  if (!all(c("date", "location", "location_name", "value") %in% names(flu_data))) {
-    flu_data <- process_raw_hospital_truth(flu_data)
-  }
-} else {
-  flu_data <- process_raw_hospital_truth(
-    forecasttools::pull_nhsn(
-      api_endpoint = "https://data.cdc.gov/resource/mpgq-jmmr.json",
-      columns = c("totalconfflunewadm"),
-    )
-  )
+# Read the truth snapshot for this reference date (or an explicit snapshot)
+flu_data <- resolve_truth_snapshot(
+  base_hub_path = base_hub_path,
+  reference_date = reference_date,
+  target = "wk inc flu hosp",
+  archive_prefix = "target-hospital-admissions",
+  explicit_path = truth_data_path
+)
+
+if (!all(c("date", "location", "location_name", "value") %in% names(flu_data))) {
+  flu_data <- process_raw_hospital_truth(flu_data)
 }
 
 # convert state abbreviation to location code 
@@ -466,7 +478,8 @@ truth_data <- flu_data |>
     value
   ) |>
   dplyr::filter(!(week_ending_date >= as.Date("2024-04-27") & week_ending_date <= as.Date("2024-10-31"))
-  )
+  ) |>
+  dplyr::filter(week_ending_date <= reference_date)
 # output folder and file paths for Truth Data
 output_folder_path <- fs::path(base_hub_path, "weekly-summaries", reference_date)
 output_filename <- paste0(reference_date, "_flu_target_hospital_admissions_data.csv")
