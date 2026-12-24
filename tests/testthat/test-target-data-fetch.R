@@ -23,7 +23,7 @@ locations <- data.frame(
   stringsAsFactors = FALSE
 )
 
-make_page <- function(n, kind = "hosp") {
+make_page <- function(n, kind = "hosp", start = 1L) {
   if (n == 0L) {
     if (kind == "hosp") {
       return(data.frame(
@@ -40,9 +40,10 @@ make_page <- function(n, kind = "hosp") {
       stringsAsFactors = FALSE
     ))
   }
+  idx <- start + seq_len(n) - 1L
   if (kind == "hosp") {
     data.frame(
-      jurisdiction = rep("AK", n),
+      jurisdiction = sprintf("S%05d", idx),
       weekendingdate = rep("2025-01-04", n),
       totalconfflunewadm = as.numeric(seq_len(n)),
       stringsAsFactors = FALSE
@@ -50,15 +51,22 @@ make_page <- function(n, kind = "hosp") {
   } else {
     data.frame(
       week_end = rep("2025-01-04", n),
-      geography = rep("Alaska", n),
+      geography = sprintf("State %05d", idx),
       percent_visits_influenza = rep(2, n),
       stringsAsFactors = FALSE
     )
   }
 }
 
+make_pages <- function(sizes, kind) {
+  starts <- cumsum(c(1L, utils::head(sizes, -1L)))
+  Map(function(n, start) make_page(n, kind, start), sizes, starts)
+}
+
 make_fetcher <- function(hospital_pages, ed_pages, fail_offset = NULL) {
-  function(url) {
+  urls <- character()
+  fetch <- function(url) {
+    urls <<- c(urls, url)
     offset <- as.integer(sub(".*\\$offset=([0-9]+).*", "\\1", url))
     if (!is.null(fail_offset) && offset == fail_offset) {
       stop("simulated Socrata failure at offset ", offset)
@@ -70,18 +78,19 @@ make_fetcher <- function(hospital_pages, ed_pages, fail_offset = NULL) {
       if (index > length(ed_pages)) list() else ed_pages[[index]]
     }
   }
+  list(fetch = fetch, urls = function() urls)
 }
 
 testthat::test_that("pagination stops on short pages and retrieves every row", {
   fetcher <- make_fetcher(
-    list(make_page(1000, "hosp"), make_page(250, "hosp")),
-    list(make_page(5, "ed"))
+    make_pages(c(1000L, 250L), "hosp"),
+    make_pages(c(5L), "ed")
   )
   result <- fetch_flu(
     locations = locations,
     hospital_url = "hospital://endpoint",
     ed_url = "ed://endpoint",
-    fetch_page = fetcher
+    fetch_page = fetcher$fetch
   )
 
   testthat::expect_equal(nrow(result$final_dat), 1250L)
@@ -90,27 +99,27 @@ testthat::test_that("pagination stops on short pages and retrieves every row", {
 
 testthat::test_that("exact-full final page fetches the following empty page", {
   fetcher <- make_fetcher(
-    list(make_page(1000, "hosp"), make_page(1000, "hosp")),
-    list(make_page(3, "ed"))
+    make_pages(c(1000L, 1000L), "hosp"),
+    make_pages(c(3L), "ed")
   )
   result <- fetch_flu(
     locations = locations,
     hospital_url = "hospital://endpoint",
     ed_url = "ed://endpoint",
-    fetch_page = fetcher
+    fetch_page = fetcher$fetch
   )
 
   testthat::expect_equal(nrow(result$final_dat), 2000L)
 })
 
 testthat::test_that("pagination has no fixed row ceiling", {
-  pages <- lapply(seq_len(31L), function(i) make_page(1000, "hosp"))
-  fetcher <- make_fetcher(pages, list(make_page(3, "ed")))
+  pages <- make_pages(rep(1000L, 31L), "hosp")
+  fetcher <- make_fetcher(pages, make_pages(c(3L), "ed"))
   result <- fetch_flu(
     locations = locations,
     hospital_url = "hospital://endpoint",
     ed_url = "ed://endpoint",
-    fetch_page = fetcher
+    fetch_page = fetcher$fetch
   )
 
   testthat::expect_equal(nrow(result$final_dat), 31000L)
@@ -118,8 +127,8 @@ testthat::test_that("pagination has no fixed row ceiling", {
 
 testthat::test_that("a failed page aborts the fetch", {
   fetcher <- make_fetcher(
-    list(make_page(1000, "hosp"), make_page(1000, "hosp")),
-    list(make_page(3, "ed")),
+    make_pages(c(1000L, 1000L), "hosp"),
+    make_pages(c(3L), "ed"),
     fail_offset = 1000
   )
 
@@ -128,8 +137,69 @@ testthat::test_that("a failed page aborts the fetch", {
       locations = locations,
       hospital_url = "hospital://endpoint",
       ed_url = "ed://endpoint",
-      fetch_page = fetcher
+      fetch_page = fetcher$fetch
     ),
     "simulated Socrata failure"
+  )
+})
+
+testthat::test_that("requests include a deterministic order clause", {
+  fetcher <- make_fetcher(
+    make_pages(c(5L), "hosp"),
+    make_pages(c(3L), "ed")
+  )
+  fetch_flu(
+    locations = locations,
+    hospital_url = "hospital://endpoint",
+    ed_url = "ed://endpoint",
+    fetch_page = fetcher$fetch
+  )
+
+  urls <- fetcher$urls()
+  hospital_urls <- urls[startsWith(urls, "hospital://")]
+  ed_urls <- urls[startsWith(urls, "ed://")]
+
+  testthat::expect_true(length(hospital_urls) > 0L)
+  testthat::expect_true(all(grepl(
+    "\\$order=weekendingdate%2Cjurisdiction", hospital_urls
+  )))
+  testthat::expect_true(length(ed_urls) > 0L)
+  testthat::expect_true(all(grepl("\\$order=week_end%2Cgeography", ed_urls)))
+})
+
+testthat::test_that("duplicate keys abort the fetch", {
+  first <- make_page(1000L, "hosp", start = 1L)
+  fetcher <- make_fetcher(
+    list(first, first),
+    make_pages(c(3L), "ed")
+  )
+
+  testthat::expect_error(
+    fetch_flu(
+      locations = locations,
+      hospital_url = "hospital://endpoint",
+      ed_url = "ed://endpoint",
+      fetch_page = fetcher$fetch
+    ),
+    "duplicate key"
+  )
+})
+
+testthat::test_that("a page limit guard stops endpoints that ignore offset", {
+  unlimited <- function(url) {
+    offset <- as.integer(sub(".*\\$offset=([0-9]+).*", "\\1", url))
+    kind <- if (startsWith(url, "hospital://")) "hosp" else "ed"
+    make_page(1000L, kind, start = offset + 1L)
+  }
+
+  testthat::expect_error(
+    fetch_flu(
+      locations = locations,
+      hospital_url = "hospital://endpoint",
+      ed_url = "ed://endpoint",
+      fetch_page = unlimited,
+      max_pages = 3L
+    ),
+    "exceeded maximum page limit"
   )
 })

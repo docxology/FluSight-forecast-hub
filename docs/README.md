@@ -7,7 +7,10 @@
 - [Technical note](manuscript/README.md) and [pinned render recipe](rendering.md).
 - [Upstream season guide](upstream-season.md) and
   [existing contribution instructions](../model-output/README.md).
-- [Fork backlog](TODO.md) for outstanding maintenance work.
+- [Fork backlog](TODO.md) for outstanding maintenance work, and the
+  [changelog](../CHANGELOG.md) for completed work.
+- [R regression tests](../tests/README.md) for the local test command and
+  package requirements.
 
 ## Pinned readback inputs
 

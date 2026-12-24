@@ -133,3 +133,27 @@ testthat::test_that("ensemble ingestion also fails closed", {
   )
   testthat::expect_false(failed$all_passed)
 })
+
+testthat::test_that("ensemble pull list includes every documented ensemble type", {
+  env <- new.env(parent = globalenv())
+  sys.source(ensembles_script, envir = env)
+
+  ensemble_types <- eval(formals(env$pull_flusight_ensembles)$ensemble_types)
+  documented <- c(
+    "FluSight-ensemble",
+    "FluSight-lop_norm",
+    "FluSight-trained_mean",
+    "FluSight-trained_med",
+    "FluSight-baseline_cat",
+    "FluSight-equal_cat",
+    "FluSight-ens_q_cat"
+  )
+
+  testthat::expect_true("FluSight-equal_cat" %in% ensemble_types)
+  testthat::expect_setequal(ensemble_types, documented)
+
+  header <- paste(readLines(ensembles_script, warn = FALSE)[1:8], collapse = "\n")
+  for (type in documented) {
+    testthat::expect_true(grepl(type, header, fixed = TRUE), info = type)
+  }
+})
