@@ -4,7 +4,10 @@
 #' @return data frame of flu incidence with columns date, location,
 #'   location_name, value, weekly_rate
 
-fetch_flu <- function(){
+fetch_flu <- function(locations,
+                      hospital_url = "https://data.cdc.gov/resource/mpgq-jmmr.json",
+                      ed_url = "https://data.cdc.gov/resource/rdmq-nq56.json",
+                      fetch_page = jsonlite::fromJSON) {
   require(dplyr)
   require(lubridate)
   require(jsonlite)
@@ -34,42 +37,67 @@ fetch_flu <- function(){
   #   
   #   return(all_data)
   # }
-  fetch_socrata_data <- function(base_url, limit = 1000, max_rows = 30000, filter_query = NULL) {
-    offsets <- seq(0, max_rows, by = limit)
-    
-    all_data <- map_dfr(offsets, function(offset) {
+  fetch_socrata_data <- function(base_url, limit = 1000, filter_query = NULL,
+                                 fetch_page = jsonlite::fromJSON) {
+    pages <- list()
+    offset <- 0
+
+    repeat {
       # Construct the paged URL with optional filtering
       paged_url <- paste0(base_url, "?$limit=", limit, "&$offset=", offset)
-      
+
       # Add filter query if provided
       if (!is.null(filter_query)) {
         paged_url <- paste0(paged_url, "&", filter_query)
       }
-      
+
       message("Fetching offset: ", offset)
-      tryCatch(
-        fromJSON(paged_url),
-        error = function(e) {
-          message("Error at offset ", offset, ": ", e$message)
-          NULL
-        }
-      )
-    })
-    
-    return(all_data)
+      page <- fetch_page(paged_url)
+
+      if (length(page) == 0L) {
+        break
+      }
+
+      if (!is.data.frame(page)) {
+        stop("Socrata response at offset ", offset, " was not tabular.")
+      }
+
+      if (nrow(page) == 0L) {
+        break
+      }
+
+      pages[[length(pages) + 1L]] <- page
+
+      # Stop once the API returns a short (or exact-final) page.
+      if (nrow(page) < limit) {
+        break
+      }
+
+      offset <- offset + limit
+    }
+
+    dplyr::bind_rows(pages)
   }
-  
-  # CDC Socrata endpoint
-  base_url <- "https://data.cdc.gov/resource/mpgq-jmmr.json"
-  #base_url <- "https://data.cdc.gov/resource/ua7e-t2fy.json" #Friday data
-  ed_url <- "https://data.cdc.gov/resource/rdmq-nq56.json"
   
   # Define the filter query for the ED data
   filter_query <- "$where=county='All'"
-  
-  # Download all data (adjust `max_rows` if needed, as of 7/15 about 9,500 rows used)
-  health_data_raw <- fetch_socrata_data(base_url, limit = 1000, max_rows = 30000)
-  ed_data_raw <- fetch_socrata_data(ed_url, limit = 1000, max_rows = 80000, filter_query = filter_query)
+
+  # Retrieve every row; pagination stops only after a short or empty page.
+  health_data_raw <- fetch_socrata_data(
+    hospital_url,
+    limit = 1000,
+    fetch_page = fetch_page
+  )
+  ed_data_raw <- fetch_socrata_data(
+    ed_url,
+    limit = 1000,
+    filter_query = filter_query,
+    fetch_page = fetch_page
+  )
+
+  if (nrow(health_data_raw) == 0L || nrow(ed_data_raw) == 0L) {
+    stop("Socrata fetch returned no rows; refusing to replace target data.")
+  }
   
   # Now filter it
   health_data <- health_data_raw %>%
@@ -134,18 +162,24 @@ library(jsonlite)
 library(purrr)
 library(stringr)
 
-locations <- read.csv(file = "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/main/auxiliary-data/locations.csv") %>% dplyr::select(1:4)
+main <- function() {
+  locations <- read.csv(file = "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/main/auxiliary-data/locations.csv") %>%
+    dplyr::select(1:4)
 
-#setwd(paste0("C:/Users/",Sys.info()["user"],"/Desktop/Github/FluSight-forecast-hub"))
-  
-#target_data <- fetch_flu()
+  result <- fetch_flu(locations = locations)
+  final_data <- result$final_dat %>% arrange(desc(date))
+  ed_full_data <- result$ed_full_data %>% arrange(desc(date))
 
-result <- fetch_flu()
-final_data <- result$final_dat  %>% arrange(desc(date))
-ed_full_data <- result$ed_full_data %>% arrange(desc(date))
+  if (nrow(final_data) == 0L || nrow(ed_full_data) == 0L) {
+    stop("Refusing to overwrite target data with an empty fetch result.")
+  }
 
-options(scipen=999)
+  options(scipen = 999)
 
-write.csv(final_data, file = "./target-data/target-hospital-admissions.csv", row.names = FALSE)
+  write.csv(final_data, file = "./target-data/target-hospital-admissions.csv", row.names = FALSE)
+  write.csv(ed_full_data, file = "./target-data/target-ed-visits-prop.csv", row.names = FALSE)
+}
 
-write.csv(ed_full_data, file = "./target-data/target-ed-visits-prop.csv", row.names = FALSE)
+if (sys.nframe() == 0L) {
+  main()
+}

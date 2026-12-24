@@ -16,14 +16,95 @@
 #' - `forecast_fullnames`: full model name
 #' 
 #' To run:
-#' Rscript gen_forecast_data.R --reference_date 2024-11-23 --base_hub_path ../../
+#' Rscript weekly-summaries/get_weekly_summary.R \
+#'   --reference_date 2024-11-23 \
+#'   --base_hub_path . \
+#'   --eligible_models_path path/to/models-to-include.csv \
+#'   [--truth_data_path path/to/target-hospital-admissions.csv]
 
-ref_date <- lubridate::ceiling_date(Sys.Date(), "week") - days(1)
+weekly_summary_usage <- function() {
+  cat(
+    "Usage: Rscript weekly-summaries/get_weekly_summary.R",
+    "--reference_date YYYY-MM-DD --base_hub_path PATH",
+    "--eligible_models_path PATH [--truth_data_path PATH]\n"
+  )
+}
+
+weekly_summary_fail <- function(message) {
+  cat(message, "\n", file = stderr())
+  weekly_summary_usage()
+  quit(save = "no", status = 1L)
+}
+
+parse_weekly_summary_args <- function(args) {
+  if (length(args) == 0L) {
+    weekly_summary_fail("Missing required arguments.")
+  }
+  if (any(args %in% c("-h", "--help"))) {
+    weekly_summary_usage()
+    quit(save = "no", status = 0L)
+  }
+
+  parsed <- list()
+  i <- 1L
+  while (i <= length(args)) {
+    arg <- args[[i]]
+    if (!startsWith(arg, "--")) {
+      weekly_summary_fail(paste("Unexpected argument:", arg))
+    }
+    key <- substring(arg, 3L)
+    if (i == length(args) || startsWith(args[[i + 1L]], "--")) {
+      weekly_summary_fail(paste("Missing value for --", key, sep = ""))
+    }
+    parsed[[key]] <- args[[i + 1L]]
+    i <- i + 2L
+  }
+
+  required <- c("reference_date", "base_hub_path", "eligible_models_path")
+  missing <- setdiff(required, names(parsed))
+  if (length(missing) > 0L) {
+    weekly_summary_fail(paste(
+      "Missing required argument(s): --",
+      paste(missing, collapse = ", --"),
+      sep = ""
+    ))
+  }
+
+  parsed_date <- suppressWarnings(as.Date(parsed$reference_date, format = "%Y-%m-%d"))
+  if (!grepl("^\\d{4}-\\d{2}-\\d{2}$", parsed$reference_date) || is.na(parsed_date)) {
+    weekly_summary_fail(paste(
+      "Invalid --reference_date (expected YYYY-MM-DD):",
+      parsed$reference_date
+    ))
+  }
+  if (!dir.exists(parsed$base_hub_path)) {
+    weekly_summary_fail(paste("--base_hub_path does not exist:", parsed$base_hub_path))
+  }
+  if (!file.exists(parsed$eligible_models_path)) {
+    weekly_summary_fail(paste(
+      "--eligible_models_path does not exist:",
+      parsed$eligible_models_path
+    ))
+  }
+
+  parsed
+}
+
+cli_args <- parse_weekly_summary_args(commandArgs(trailingOnly = TRUE))
+
+library(dplyr)
+library(lubridate)
+library(fs)
+library(readr)
+library(hubData)
+
+ref_date <- as.Date(cli_args$reference_date)
 reference_date <- ref_date
 current_ref_date <- ref_date
-base_hub_path <- paste0("C:/Users/", Sys.info()["user"], "/Desktop/GitHub/FluSight-forecast-hub")
-eligible_models = read.csv(paste0("C:/Users/",Sys.info()["user"],"/Desktop/GitHub/Flusight-ensemble/Model Inclusion/models-to-include-in-ensemble-", ref_date, ".csv"), header = TRUE)
-eligible_models = as.character(eligible_models$Model)
+base_hub_path <- normalizePath(cli_args$base_hub_path, mustWork = TRUE)
+eligible_models <- read.csv(cli_args$eligible_models_path, header = TRUE)
+eligible_models <- as.character(eligible_models$Model)
+truth_data_path <- cli_args$truth_data_path
 
 # create model metadata path
 model_metadata <- hubData::load_model_metadata(
@@ -167,7 +248,7 @@ if (!fs::file_exists(output_filepath)) {
 #' as a string (Ex: "November 23, 2024")
 #' 
 #' To run:
-#' Rscript gen_map_data.R --reference_date 2024-11-23 --base_hub_path ../../
+#' Rscript weekly-summaries/get_weekly_summary.R --reference_date 2024-11-23 --base_hub_path . --eligible_models_path path/to/models.csv
 
 
 # load the latest ensemble data from the 
@@ -316,47 +397,65 @@ if (!fs::file_exists(output_filepath)) {
 #' admissions (integer)
 #' 
 #' To run:
-#' Rscript gen_truth_data.R --reference_date 2024-11-23 --base_hub_path ../../
+#' Rscript weekly-summaries/get_weekly_summary.R --reference_date 2024-11-23 --base_hub_path . --eligible_models_path path/to/models.csv
 
 
-# fetch all NHSN influenza hospital admissions
-flu_data <- forecasttools::pull_nhsn(
-  api_endpoint = "https://data.cdc.gov/resource/mpgq-jmmr.json",
-  columns = c("totalconfflunewadm"),
-) |>
-  dplyr::rename(
-    value = totalconfflunewadm,
-    date = weekendingdate,
-    state = jurisdiction
-  ) |>
-  dplyr::mutate(
-    date = as.Date(date),
-    value = as.numeric(value),
-    state = stringr::str_replace(
-      state, 
-      "USA", 
-      "US"
+process_raw_hospital_truth <- function(raw_flu_data) {
+  raw_flu_data |>
+    dplyr::rename(
+      value = totalconfflunewadm,
+      date = weekendingdate,
+      state = jurisdiction
+    ) |>
+    dplyr::mutate(
+      date = as.Date(date),
+      value = as.numeric(value),
+      state = stringr::str_replace(
+        state,
+        "USA",
+        "US"
+      )
+    ) |>
+    dplyr::filter(!stringr::str_detect(state, "Region"))
+}
+
+# fetch all NHSN influenza hospital admissions (or read a local truth snapshot)
+if (!is.null(truth_data_path) && nzchar(truth_data_path)) {
+  if (!file.exists(truth_data_path)) {
+    weekly_summary_fail(paste("--truth_data_path does not exist:", truth_data_path))
+  }
+  flu_data <- read.csv(truth_data_path)
+  if (!all(c("date", "location", "location_name", "value") %in% names(flu_data))) {
+    flu_data <- process_raw_hospital_truth(flu_data)
+  }
+} else {
+  flu_data <- process_raw_hospital_truth(
+    forecasttools::pull_nhsn(
+      api_endpoint = "https://data.cdc.gov/resource/mpgq-jmmr.json",
+      columns = c("totalconfflunewadm"),
     )
-  )|>
-  dplyr::filter(!str_detect(state, "Region"))
+  )
+}
 
 # convert state abbreviation to location code 
-# and to long name
-flu_data <- flu_data |>
-  dplyr::mutate(
-    location = forecasttools::us_loc_abbr_to_code(state), 
-    location_name = forecasttools::location_lookup(
-      location, 
-      location_input_format = "hub", 
-      location_output_format = "long_name")
-  ) |>
-  # long name "United States" to "US"
-  dplyr::mutate(
-    location_name = dplyr::if_else(
-      location_name == "United States", 
-      "US", 
-      location_name)
-  )
+# and to long name (unless the input already provides them)
+if (!all(c("location", "location_name") %in% names(flu_data))) {
+  flu_data <- flu_data |>
+    dplyr::mutate(
+      location = forecasttools::us_loc_abbr_to_code(state),
+      location_name = forecasttools::location_lookup(
+        location,
+        location_input_format = "hub",
+        location_output_format = "long_name")
+    ) |>
+    # long name "United States" to "US"
+    dplyr::mutate(
+      location_name = dplyr::if_else(
+        location_name == "United States",
+        "US",
+        location_name)
+    )
+}
 
 # filter and format the data
 truth_data <- flu_data |>
