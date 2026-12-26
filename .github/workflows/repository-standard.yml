@@ -23,4 +23,6 @@ jobs:
       - name: Run repository-standard tests
         run: python -m pytest tests/test_repository_standard.py -q
       - name: Validate REUSE license map
-        run: uvx --from "reuse[charset-normalizer]" reuse lint
+        run: |
+          python -m pip install "reuse[charset-normalizer]"
+          reuse lint
