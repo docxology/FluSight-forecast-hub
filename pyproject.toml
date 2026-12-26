@@ -1,5 +1,5 @@
 [project]
-name = "compliance-flusight-forecast-hub"
+name = "flusight-forecast-hub"
 version = "0.1.0"
 description = "This fork retains the CDC FluSight forecast-hub layout for published weekly influenza hospitalization forecasts and related seasonal targets. The documentation index explains the layout, the archived example, and how to verify and render the technical note."
 requires-python = ">=3.11"

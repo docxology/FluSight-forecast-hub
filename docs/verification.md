@@ -1,4 +1,4 @@
-# Verification — compliance-FluSight-forecast-hub
+# Verification — FluSight-forecast-hub
 
 Run these checks from a clean checkout:
 

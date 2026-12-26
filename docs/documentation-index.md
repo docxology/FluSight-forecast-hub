@@ -1,4 +1,4 @@
-# Documentation index — compliance-FluSight-forecast-hub
+# Documentation index — FluSight-forecast-hub
 
 | Document | Purpose |
 | --- | --- |

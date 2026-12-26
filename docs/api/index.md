@@ -1,4 +1,4 @@
-# API index — compliance-FluSight-forecast-hub
+# API index — FluSight-forecast-hub
 
 Generated-by-hand starting point; refine with the repository's real public API.
 

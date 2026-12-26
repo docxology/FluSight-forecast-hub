@@ -1,4 +1,4 @@
-"""Repository-standard sanity tests for compliance-FluSight-forecast-hub."""
+"""Repository-standard sanity tests for FluSight-forecast-hub."""
 
 from pathlib import Path
 
