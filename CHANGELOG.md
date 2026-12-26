@@ -1,5 +1,11 @@
 # Changelog
 
+
+## [0.1.0] - 2026-12-25
+
+### Changed
+
+- Align version metadata and repository standard files.
 Completed work for the FluSight Forecast Hub fork. Upstream contributions are
 recorded in the upstream repository's history.
 
