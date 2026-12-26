@@ -22,3 +22,7 @@ jobs:
         run: python -m pip install --upgrade pip pytest pyyaml
       - name: Run repository-standard tests
         run: python -m pytest tests/test_repository_standard.py -q
+      - name: Validate REUSE license map
+        run: |
+          python -m pip install "reuse[charset-normalizer]"
+          reuse lint
