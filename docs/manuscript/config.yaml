@@ -1,6 +1,7 @@
 paper:
   title: "Reading Archived FluSight Hospitalization Forecasts"
   subtitle: "A Local Check of Public Quantile Records"
+  version: "0.1.0"
   description: "A bounded readback and schema check for one public seasonal hospitalization forecast group."
 
 authors:
@@ -27,3 +28,10 @@ render:
     docx: false
     epub: false
     slides: false
+
+files:
+  - 00_abstract.md
+  - 01_design.md
+  - 02_readback.md
+  - 03_limits.md
+  - 99_references.md

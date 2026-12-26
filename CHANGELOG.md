@@ -3,6 +3,14 @@
 Completed work for the FluSight Forecast Hub fork. Upstream contributions are
 recorded in the upstream repository's history.
 
+## [Unreleased]
+
+## [0.1.0] - 2026-12-26
+
+### Added
+
+- Docxology public-repository standard compliance surfaces (docs/, docs/manuscript/, docs/api/, guides, verification, citation metadata and repository-standard CI).
+
 ## Audit remediation — round 2 (2026-12-24)
 
 - Added `FluSight-equal_cat` to the ensemble pull list (issue #20).
