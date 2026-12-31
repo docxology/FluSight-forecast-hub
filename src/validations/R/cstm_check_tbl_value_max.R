@@ -386,5 +386,8 @@ cstm_read_popn <- function(hub_path, popn_file_path, popn_col, location_col) {
   )
   checkmate::assert_choice(location_col, choices = names(popn))
   checkmate::assert_choice(popn_col, choices = names(popn))
-  popn[, c(location_col, popn_col)]
+  popn <- popn[, c(location_col, popn_col)]
+  popn[[location_col]] <- as.character(popn[[location_col]])
+  popn[[popn_col]] <- as.numeric(popn[[popn_col]])
+  popn
 }
