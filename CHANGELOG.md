@@ -5,6 +5,17 @@ recorded in the upstream repository's history.
 
 ## [Unreleased]
 
+### Fixed
+
+- Align the citation, CodeMeta and README license with the MIT grant.
+- Pin the three actions in the fork's R regression workflow to full commits.
+- Check the maintained API guide and index links through the compliance
+  profile and the repository-standard tests.
+- Consolidate the duplicate dependency-cache workflows, move the upstream
+  archive, pull and target-data jobs from macOS to Ubuntu, pin every workflow
+  action to a full commit, and add timeouts, concurrency and path filters
+  across the workflow suite.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added
