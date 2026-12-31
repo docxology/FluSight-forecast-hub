@@ -55,8 +55,8 @@ versioning:
 
 api_docs:
   directory: docs/api
-  generated_index: docs/api/index.md
-  command: "python scripts/build_api_docs.py --check"
+  # The index is maintained by hand. Check the guide and its source links.
+  command: "python -m pytest -q tests/test_repository_standard.py::test_api_documentation"
 
 severity_levels:
   - critical
