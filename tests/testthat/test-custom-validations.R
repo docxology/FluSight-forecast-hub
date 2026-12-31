@@ -63,7 +63,7 @@ testthat::test_that("hospital bound is inclusive and location-specific", {
     output_types = "quantile",
     popn_file_path = "auxiliary-data/locations.csv"
   )
-  testthat::expect_true(isTRUE(below_at$check))
+  testthat::expect_true(inherits(below_at, "check_success"))
 
   above <- cstm_check_tbl_value_max_popn_frac(
     tbl = make_tbl(limit * 1.01),
@@ -74,5 +74,5 @@ testthat::test_that("hospital bound is inclusive and location-specific", {
     output_types = "quantile",
     popn_file_path = "auxiliary-data/locations.csv"
   )
-  testthat::expect_false(isTRUE(above$check))
+  testthat::expect_true(inherits(above, "check_failure"))
 })
