@@ -12,7 +12,6 @@ on:
       - 'hub-config/**'
       - 'model-metadata/**'
       - 'model-output/README.md'
-      - '.github/workflows/run-r-tests.yaml'
   workflow_dispatch:
 
 permissions:
