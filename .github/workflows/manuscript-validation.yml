@@ -3,11 +3,23 @@ name: Manuscript validation
 on:
   push:
     branches: [main]
+    paths:
+      - 'docs/manuscript/**'
+      - '.github/scripts/check_manuscript.py'
+      - '.github/workflows/manuscript-validation.yml'
   pull_request:
+    paths:
+      - 'docs/manuscript/**'
+      - '.github/scripts/check_manuscript.py'
+      - '.github/workflows/manuscript-validation.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   manuscript:
@@ -15,8 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Validate docs/manuscript sources

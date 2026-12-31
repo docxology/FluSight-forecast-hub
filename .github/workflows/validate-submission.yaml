@@ -25,6 +25,10 @@ permissions:
   contents: read
   pull-requests: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Hubs put this job's name in their branch protection rules, so renaming it
   # silently stops their required check from ever reporting.
@@ -36,10 +40,11 @@ jobs:
     # Delete this line if your hub does want forks to validate their own copies.
     if: github.event.repository.fork != true
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: hubverse-org/hubverse-actions/validate-submission@main
+      - uses: hubverse-org/hubverse-actions/validate-submission@b7728f6be8c554e4a3088b7008b2c172dc2c840d # main
         with:
           # Report the result on the pull request. Set to false to keep the
           # result in the workflow log only.

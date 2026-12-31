@@ -12,7 +12,8 @@ name: Post Submission Validation Result
 # that workflow, rename it here too, or results will quietly stop being posted.
 #
 # The steps live in hubverse-actions rather than here, so that fixes to them
-# reach you without you having to add a new copy of this file.
+# reach you without having to add a new copy of this file. The revision below is
+# pinned for this fork; refresh it when updating hubverse-actions.
 
 on:
   workflow_run:
@@ -22,6 +23,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
 jobs:
   comment:
     # Skipped on forks of the hub, matching the validation workflow. Stated here
@@ -29,7 +34,7 @@ jobs:
     # only job was skipped does not reliably report a conclusion this one treats
     # as "nothing to do".
     if: github.event.repository.fork != true
-    uses: hubverse-org/hubverse-actions/.github/workflows/post-validation-comment.yaml@main
+    uses: hubverse-org/hubverse-actions/.github/workflows/post-validation-comment.yaml@b7728f6be8c554e4a3088b7008b2c172dc2c840d # main
     permissions:
       contents: read
       actions: read
